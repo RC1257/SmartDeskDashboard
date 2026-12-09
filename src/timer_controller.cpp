@@ -1,9 +1,11 @@
 #include "timer_controller.h"
+#include "audio.h"
 
 #include "lvgl.h"
 #include "ui.h"
 
 #include <stdio.h>
+
 
 namespace
 {
@@ -194,10 +196,7 @@ namespace
 
             update_display();
 
-            /*
-             * Later:
-             * Trigger the speaker/alarm here.
-             */
+            playAlarmSound();
         }
     }
     void show_adjust_highlight()
@@ -283,72 +282,65 @@ namespace TimerController
 
 
     void toggle()
+{
+    // Do not allow Start/Pause while adjusting.
+    if(timer_state == State::ADJUSTING)
     {
-        /*
-         * Do not allow Start/Pause while adjusting.
-         */
-        if(timer_state == State::ADJUSTING)
-        {
-            return;
-        }
-
-        /*
-         * START
-         */
-        if(timer_state == State::STOPPED)
-        {
-            /*
-             * If the previous timer finished at zero,
-             * restore the selected duration before
-             * starting again.
-             */
-            if(remaining_seconds == 0)
-            {
-                remaining_seconds =
-                    selected_duration_seconds;
-            }
-
-            timer_state =
-                State::RUNNING;
-
-            lv_timer_resume(countdown_timer);
-
-            update_display();
-
-            return;
-        }
-
-        /*
-         * PAUSE
-         */
-        if(timer_state == State::RUNNING)
-        {
-            timer_state =
-                State::PAUSED;
-
-            lv_timer_pause(countdown_timer);
-
-            update_display();
-
-            return;
-        }
-
-        /*
-         * RESUME
-         */
-        if(timer_state == State::PAUSED)
-        {
-            timer_state =
-                State::RUNNING;
-
-            lv_timer_resume(countdown_timer);
-
-            update_display();
-
-            return;
-        }
+        return;
     }
 
+    // START
+    if(timer_state == State::STOPPED)
+    {
+        // Dismiss the alarm if the timer finished.
+        if(remaining_seconds == 0)
+        {
+            stopAudio();
+
+            remaining_seconds =
+                selected_duration_seconds;
+
+            update_display();
+
+            return;
+        }
+
+        timer_state =
+            State::RUNNING;
+
+        lv_timer_resume(countdown_timer);
+
+        update_display();
+
+        return;
+    }
+
+    // PAUSE
+    if(timer_state == State::RUNNING)
+    {
+        timer_state =
+            State::PAUSED;
+
+        lv_timer_pause(countdown_timer);
+
+        update_display();
+
+        return;
+    }
+
+    // RESUME
+    if(timer_state == State::PAUSED)
+    {
+        timer_state =
+            State::RUNNING;
+
+        lv_timer_resume(countdown_timer);
+
+        update_display();
+
+        return;
+    }
+}
 
     void beginAdjust()
     {
@@ -360,6 +352,7 @@ namespace TimerController
         {
             return;
         }
+        stopAudio();
 
         if(countdown_timer != nullptr)
         {
@@ -428,6 +421,8 @@ namespace TimerController
 
     void reset()
 {
+    stopAudio();
+
     if(countdown_timer != nullptr)
     {
         lv_timer_pause(countdown_timer);

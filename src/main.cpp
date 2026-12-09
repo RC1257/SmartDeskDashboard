@@ -46,6 +46,7 @@ void loop()
 
 void setup()
 {
+    
     Serial.begin(115200);
 
     delay(1000);
@@ -96,12 +97,15 @@ Serial.println("==============================");
     NavigationInput::init();
     StartupController::init();
 
+    initAudio();
+    playStartupSound();
     
 }
 
 void loop()
 {
-   
+    updateAudio();
+
     updateClock();
 
     updateTimer();
@@ -112,5 +116,4 @@ void loop()
 
     delay(5);
 }
-
 

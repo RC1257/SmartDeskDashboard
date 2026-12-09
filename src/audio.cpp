@@ -9,15 +9,47 @@
 #define I2S_LRC   40
 
 #define SAMPLE_RATE 16000
-#define TONE_FREQ   440
-#define AMPLITUDE   1500
+#define AMPLITUDE   12000
 
 static bool audioInitialized = false;
 static uint8_t audioVolume = 100;
 
+struct Note
+{
+    uint16_t frequency;
+    uint16_t duration;
+};
+
+static const Note startupSound[] = {
+    {523, 140},
+    {0, 30},
+    {659, 140},
+    {0, 30},
+    {784, 240}
+};
+
+static const Note notificationSound[] = {
+    {659, 100},
+    {0, 40},
+    {880, 180}
+};
+
+static const Note alarmSound[] = {
+    {698, 200},
+    {0, 100},
+    {698, 200},
+    {0, 500}
+};
+
+static const Note* currentSound = nullptr;
+static size_t noteCount = 0;
+static size_t currentNote = 0;
+static uint32_t samplesPlayed = 0;
+static bool repeatSound = false;
+
 void initAudio()
 {
-    Serial.println("Starting MAX98357A audio test...");
+    Serial.println("Starting audio initialization...");
 
     i2s_config_t i2s_config = {};
 
@@ -34,81 +66,226 @@ void initAudio()
     i2s_config.use_apll = false;
     i2s_config.tx_desc_auto_clear = true;
 
-    i2s_pin_config_t pin_config = {};
-
-    pin_config.bck_io_num = I2S_BCLK;
-    pin_config.ws_io_num = I2S_LRC;
-    pin_config.data_out_num = I2S_DIN;
-    pin_config.data_in_num = I2S_PIN_NO_CHANGE;
+    Serial.println("Installing I2S driver...");
 
     esp_err_t result = i2s_driver_install(
-        I2S_NUM_0,
+        I2S_NUM_1,
         &i2s_config,
         0,
         NULL
     );
 
-    if (result != ESP_OK)
+    Serial.printf("I2S driver installation result: %d\n", result);
+
+if (result != ESP_OK)
+{
+    return;
+}
+
+i2s_pin_config_t pin_config = {};
+
+pin_config.mck_io_num = I2S_PIN_NO_CHANGE;
+pin_config.bck_io_num = I2S_BCLK;
+pin_config.ws_io_num = I2S_LRC;
+pin_config.data_out_num = I2S_DIN;
+pin_config.data_in_num = I2S_PIN_NO_CHANGE;
+
+Serial.printf(
+    "I2S pins: BCLK=%d, WS=%d, DIN=%d\n",
+    pin_config.bck_io_num,
+    pin_config.ws_io_num,
+    pin_config.data_out_num
+);
+
+Serial.println("Configuring I2S pins...");
+
+result = i2s_set_pin(I2S_NUM_1, &pin_config);
+
+Serial.printf("I2S pin configuration result: %d\n", result);
+
+if (result != ESP_OK)
+{
+    return;
+}
+
+Serial.println("Setting audio initialization flag...");
+
+audioInitialized = true;
+
+Serial.println("Audio initialization flag set successfully.");
+Serial.println("Audio initialization test complete.");
+
+}
+static void startSound(
+    const Note* sound,
+    size_t count,
+    bool repeat)
+{
+
+    if (!audioInitialized || audioVolume == 0)
     {
-        Serial.printf("I2S driver error: %d\n", result);
         return;
     }
 
-    result = i2s_set_pin(I2S_NUM_0, &pin_config);
+    stopAudio();
 
-    if (result != ESP_OK)
-    {
-        Serial.printf("I2S pin error: %d\n", result);
-        return;
-    }
+    currentSound = sound;
+    noteCount = count;
+    currentNote = 0;
+    samplesPlayed = 0;
+    repeatSound = repeat;
+}
 
-    audioInitialized = true;
-
-    Serial.println("I2S initialized successfully!");
+void playStartupSound()
+{
+    startSound(
+        startupSound,
+        sizeof(startupSound) / sizeof(Note),
+        false
+    );
 }
 
 void playNotificationSound()
 {
-    if (!audioInitialized || audioVolume == 0)
-        return;
+    startSound(
+        notificationSound,
+        sizeof(notificationSound) / sizeof(Note),
+        false
+    );
+}
 
-    const int samples = 256;
-    int16_t audio_buffer[samples * 2];
+void playAlarmSound()
+{
+    startSound(
+        alarmSound,
+        sizeof(alarmSound) / sizeof(Note),
+        true
+    );
+}
 
-    for (int i = 0; i < samples; i++)
+void updateAudio()
+{
+    if (!audioInitialized || currentSound == nullptr)
     {
-        float t = (float)i / SAMPLE_RATE;
-
-        int16_t sample = (int16_t)(
-            AMPLITUDE *
-            (audioVolume / 100.0f) *
-            sinf(2.0f * PI * TONE_FREQ * t)
-        );
-
-        audio_buffer[i * 2] = sample;
-        audio_buffer[i * 2 + 1] = sample;
+        return;
     }
 
-    size_t bytes_written = 0;
+    const Note& note = currentSound[currentNote];
 
-    i2s_write(
-        I2S_NUM_0,
-        audio_buffer,
-        sizeof(audio_buffer),
-        &bytes_written,
-        portMAX_DELAY
+    uint32_t totalSamples =
+        SAMPLE_RATE * note.duration / 1000;
+
+    const int bufferSamples = 256;
+    int16_t audioBuffer[bufferSamples * 2];
+
+    uint32_t remaining = totalSamples - samplesPlayed;
+
+    uint32_t count = remaining < bufferSamples
+        ? remaining
+        : bufferSamples;
+
+    for (uint32_t i = 0; i < count; i++)
+    {
+        uint32_t position = samplesPlayed + i;
+
+        float t = (float)position / SAMPLE_RATE;
+
+        // Smooth the beginning and end of each note
+        float envelope = 1.0f;
+        const uint32_t fadeSamples = 80;
+
+        if (position < fadeSamples)
+        {
+            envelope = (float)position / fadeSamples;
+        }
+
+        uint32_t endDistance =
+            totalSamples - 1 - position;
+
+        if (endDistance < fadeSamples)
+        {
+            float fade =
+                (float)endDistance / fadeSamples;
+
+            if (fade < envelope)
+            {
+                envelope = fade;
+            }
+        }
+
+        int16_t sample = 0;
+
+        if (note.frequency > 0)
+        {
+            sample = (int16_t)(
+                AMPLITUDE *
+                (audioVolume / 100.0f) *
+                envelope *
+                sinf(2.0f * PI * note.frequency * t)
+            );
+        }
+
+        audioBuffer[i * 2] = sample;
+        audioBuffer[i * 2 + 1] = sample;
+    }
+
+    size_t bytesWritten = 0;
+
+    esp_err_t result = i2s_write(
+        I2S_NUM_1,
+        audioBuffer,
+        count * 2 * sizeof(int16_t),
+        &bytesWritten,
+        0
     );
+
+    samplesPlayed += bytesWritten /
+        (2 * sizeof(int16_t));
+
+    if (result != ESP_OK && result != ESP_ERR_TIMEOUT)
+    {
+        stopAudio();
+        return;
+    }
+
+    if (samplesPlayed >= totalSamples)
+    {
+        samplesPlayed = 0;
+        currentNote++;
+
+        if (currentNote >= noteCount)
+        {
+            if (repeatSound)
+            {
+                currentNote = 0;
+            }
+            else
+            {
+                currentSound = nullptr;
+            }
+        }
+    }
 }
 
 void setAudioVolume(uint8_t volume)
 {
     audioVolume = (volume > 100) ? 100 : volume;
+
+    if (audioVolume == 0)
+    {
+        stopAudio();
+    }
 }
 
 void stopAudio()
 {
+    currentSound = nullptr;
+    currentNote = 0;
+    samplesPlayed = 0;
+    repeatSound = false;
+
     if (audioInitialized)
     {
-        i2s_zero_dma_buffer(I2S_NUM_0);
+        i2s_zero_dma_buffer(I2S_NUM_1);
     }
 }

@@ -48,8 +48,7 @@ static Arduino_GFX *physicalDisplay = new Arduino_ST7796(
 static lv_display_t *lvglDisplay = nullptr;
 
 // SquareLine requires LV_COLOR_DEPTH 32, so each pixel is 4 bytes.
-static lv_color_t drawBuffer[SCREEN_WIDTH * DRAW_BUFFER_ROWS];
-
+alignas(4) static lv_color32_t drawBuffer[SCREEN_WIDTH * DRAW_BUFFER_ROWS];
 // One converted RGB565 row for the physical LCD.
 static uint16_t rgb565LineBuffer[SCREEN_WIDTH];
 
@@ -146,7 +145,9 @@ void initDisplay()
         );
     }
 
-    Serial.println("Registering display with LVGL...");
+        Serial.println("Registering display with LVGL...");
+
+    Serial.println("[1] Creating LVGL display...");
 
     lvglDisplay =
         lv_display_create(SCREEN_WIDTH, SCREEN_HEIGHT);
@@ -161,10 +162,27 @@ void initDisplay()
         }
     }
 
+    Serial.println("[1] LVGL display created successfully.");
+
+    Serial.println("[2] Setting flush callback...");
+
     lv_display_set_flush_cb(
         lvglDisplay,
         displayFlushCallback
     );
+
+    Serial.println("[2] Flush callback set successfully.");
+
+    Serial.println("[3] Setting display buffers...");
+
+    Serial.printf("Draw buffer size: %u bytes\n",
+                  (unsigned)sizeof(drawBuffer));
+
+    Serial.printf("lv_color_t size: %u bytes\n",
+                  (unsigned)sizeof(lv_color_t));
+
+    Serial.printf("lv_color32_t size: %u bytes\n",
+                  (unsigned)sizeof(lv_color32_t));
 
     lv_display_set_buffers(
         lvglDisplay,
@@ -173,6 +191,8 @@ void initDisplay()
         sizeof(drawBuffer),
         LV_DISPLAY_RENDER_MODE_PARTIAL
     );
+
+    Serial.println("[3] Display buffers set successfully.");
 
     Serial.println("Display initialization complete.");
 }
