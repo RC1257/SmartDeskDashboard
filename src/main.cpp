@@ -42,6 +42,7 @@ void loop()
 #include "timer_controller.h"
 #include "clock_manager.h"
 #include "audio.h"
+#include "settings_manager.h"
 
 
 void setup()
@@ -90,6 +91,8 @@ Serial.println("==============================");
 
     initUI();
 
+    SettingsManager::init();
+
     ClockManager::init();
     TimerController::init();
     Navigation::init();
@@ -98,6 +101,7 @@ Serial.println("==============================");
     StartupController::init();
 
     initAudio();
+    setAudioVolume(SettingsManager::getVolume());
     playStartupSound();
     
 }

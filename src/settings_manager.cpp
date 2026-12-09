@@ -1,6 +1,7 @@
 #include "../include/settings_manager.h"
 #include <Arduino.h>
 
+#include "audio.h"
 #include "lvgl.h"
 #include "ui.h"
 
@@ -91,6 +92,10 @@ namespace SettingsManager
         volume,
         LV_ANIM_OFF
     );
+
+    setAudioVolume(volume);
+
+    playNotificationSound();
 }
 
     uint8_t getVolume()
