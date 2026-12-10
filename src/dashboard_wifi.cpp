@@ -1,10 +1,15 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <time.h>
+#include <esp_sntp.h>
+#include <atomic>
 
 
 #include "dashboard_wifi.h"
 #include "wifi_credentials.h"
+#include "lvgl.h"
+#include "ui.h"
+
 // ----------------------------------------------------
 // Wi-Fi credentials
 // ----------------------------------------------------
@@ -20,6 +25,18 @@ const char* TIME_ZONE = "EST5EDT,M3.2.0,M11.1.0";
 const char* NTP_SERVER_1 = "pool.ntp.org";
 const char* NTP_SERVER_2 = "time.nist.gov";
 
+static std::atomic<bool> timeSynchronized{false};
+static bool syncInProgress = false;
+static unsigned long syncStartTime = 0;
+
+void onTimeSynchronized(struct timeval* tv)
+{
+    (void)tv;
+
+    timeSynchronized.store(true);
+
+    Serial.println("NTP CALLBACK: Time synchronized.");
+}
 
 void initWiFi()
 {
@@ -104,6 +121,8 @@ Serial.println("Waiting for NTP time...");
 
         if(getLocalTime(&timeInfo, 20000))
         {
+            
+            timeSynchronized.store(true);
             Serial.println("Time synchronized.");
 
             Serial.print("Current time: ");
@@ -138,10 +157,117 @@ Serial.println("Waiting for NTP time...");
 
 void updateWiFi()
 {
-    /*
-     * Nothing needed here yet.
-     *
-     * The ESP32 maintains its system clock after
-     * NTP synchronization.
-     */
+    static unsigned long lastUpdate = 0;
+
+    if(millis() - lastUpdate < 1000)
+    {
+        return;
+    }
+
+    lastUpdate = millis();
+
+    // Check synchronization progress
+    if(syncInProgress)
+    {
+        if(timeSynchronized.load() &&
+           millis() - syncStartTime >= 2000)
+        {
+            syncInProgress = false;
+
+            Serial.println("Time synchronization successful.");
+        }
+        else if(!timeSynchronized.load() &&
+                millis() - syncStartTime >= 20000)
+        {
+            syncInProgress = false;
+
+            Serial.println("Time synchronization timed out.");
+        }
+    }
+
+    // Update connection label
+    if(ui_LabelConnection != nullptr)
+    {
+        lv_label_set_text(
+            ui_LabelConnection,
+            isWiFiConnected()
+                ? "CONNECTED"
+                : "DISCONNECTED"
+        );
+    }
+
+    // Update time synchronization label
+    if(ui_LabelTimeSyncStatus != nullptr)
+    {
+        if(syncInProgress)
+        {
+            lv_label_set_text(
+                ui_LabelTimeSyncStatus,
+                "TIME SYNC: SYNCING..."
+            );
+        }
+        else
+        {
+            lv_label_set_text(
+                ui_LabelTimeSyncStatus,
+                isTimeSynchronized()
+                    ? "TIME SYNC: ON"
+                    : "TIME SYNC: OFF"
+            );
+        }
+    }
+}
+
+bool isWiFiConnected()
+{
+    return WiFi.status() == WL_CONNECTED;
+}
+
+
+bool isTimeSynchronized()
+{
+    return timeSynchronized.load();
+}
+
+
+void reconnectWiFi()
+{
+    if(isWiFiConnected())
+    {
+        Serial.println("WiFi is already connected.");
+        return;
+    }
+
+    Serial.println("Attempting WiFi reconnection...");
+
+    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+}
+
+
+void synchronizeTime()
+{
+    if(!isWiFiConnected())
+    {
+        Serial.println("Cannot synchronize: WiFi disconnected.");
+        return;
+    }
+
+    if(syncInProgress)
+    {
+        return;
+    }
+
+    Serial.println("Requesting NTP synchronization...");
+
+    timeSynchronized.store(false);
+    syncInProgress = true;
+    syncStartTime = millis();
+
+    configTzTime(
+        TIME_ZONE,
+        NTP_SERVER_1,
+        NTP_SERVER_2
+    );
+
+    sntp_set_time_sync_notification_cb(onTimeSynchronized);
 }

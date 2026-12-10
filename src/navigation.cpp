@@ -5,6 +5,7 @@
 #include "../include/theme_manager.h"
 #include "../include/clock_manager.h"
 #include "navigation_keys.h"
+#include "dashboard_wifi.h"
 
 #include "lvgl.h"
 #include "ui.h"
@@ -1117,10 +1118,7 @@ void volnet_key_event(lv_event_t* event)
         }
         else if(key == LV_KEY_ENTER)
         {
-            /*
-             * Future:
-             * Open Bluetooth/WiFi settings.
-             */
+            reconnectWiFi();
         }
 
         return;
@@ -1141,10 +1139,7 @@ void volnet_key_event(lv_event_t* event)
         }
         else if(key == LV_KEY_ENTER)
         {
-            /*
-             * Future:
-             * Synchronize clock.
-             */
+            synchronizeTime();
         }
 
         return;
