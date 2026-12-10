@@ -43,13 +43,13 @@ void loop()
 #include "clock_manager.h"
 #include "audio.h"
 #include "settings_manager.h"
+#include "theme_manager.h"
 
 
 void setup()
 {
     
     Serial.begin(115200);
-
     delay(1000);
 
 Serial.println("===== ESP32 MEMORY CHECK =====");
@@ -92,6 +92,7 @@ Serial.println("==============================");
     initUI();
 
     SettingsManager::init();
+    ThemeManager::init();
 
     ClockManager::init();
     TimerController::init();

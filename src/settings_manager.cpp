@@ -4,6 +4,7 @@
 #include "audio.h"
 #include "lvgl.h"
 #include "ui.h"
+#include "storage.h"
 
 namespace
 {
@@ -33,8 +34,8 @@ namespace SettingsManager
 {
     void init()
     {
-        brightness = 50;
-        volume = 50;
+        brightness = loadBrightness();
+        volume = loadVolume();
 
         lv_bar_set_range(
             ui_BarBrightness,
@@ -69,6 +70,8 @@ namespace SettingsManager
         brightness,
         LV_ANIM_OFF
     );
+
+    saveBrightness(brightness);
 }
     uint8_t getBrightness()
     {
@@ -94,6 +97,8 @@ namespace SettingsManager
     );
 
     setAudioVolume(volume);
+
+    saveVolume(volume);
 
     playNotificationSound();
 }

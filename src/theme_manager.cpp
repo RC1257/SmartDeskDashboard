@@ -3,6 +3,7 @@
 #include "lvgl.h"
 #include "ui.h"
 #include <cstdio>
+#include "storage.h"
 
 namespace
 {
@@ -375,29 +376,35 @@ void apply_theme_colors(
 namespace ThemeManager
 {
     void init()
+{
+    current_theme = static_cast<Theme>(
+        loadTheme(static_cast<uint8_t>(Theme::PINK))
+    );
+
+    if(current_theme != Theme::LIGHT &&
+       current_theme != Theme::DARK &&
+       current_theme != Theme::PINK)
     {
-        current_theme =
-            Theme::PINK;
-
-        lv_obj_add_flag(
-            ui_PanelLight,
-            LV_OBJ_FLAG_CHECKABLE
-        );
-
-        lv_obj_add_flag(
-            ui_PanelDark,
-            LV_OBJ_FLAG_CHECKABLE
-        );
-
-        lv_obj_add_flag(
-            ui_PanelPink,
-            LV_OBJ_FLAG_CHECKABLE
-        );
-
-        setTheme(
-            Theme::PINK
-        );
+        current_theme = Theme::PINK;
     }
+
+    lv_obj_add_flag(
+        ui_PanelLight,
+        LV_OBJ_FLAG_CHECKABLE
+    );
+
+    lv_obj_add_flag(
+        ui_PanelDark,
+        LV_OBJ_FLAG_CHECKABLE
+    );
+
+    lv_obj_add_flag(
+        ui_PanelPink,
+        LV_OBJ_FLAG_CHECKABLE
+    );
+
+    setTheme(current_theme);
+}
 
 
     void setTheme(Theme theme)
@@ -447,6 +454,11 @@ namespace ThemeManager
         }
 
         update_selection();
+
+if(loadTheme(255) != static_cast<uint8_t>(current_theme))
+{
+    saveTheme(static_cast<uint8_t>(current_theme));
+}
     }
 
 
